@@ -1,0 +1,212 @@
+// Pan Barometr – aplikace pro Android (Capacitor). Převzato z rozšíření Pocasi-postavicka.
+import { REGIONS, getStations, getObservation, getForecast, distanceKm } from './chmi.js';
+import { figureState, figureSVG } from './figure.js';
+
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (v, d = 1) => (v === null || v === undefined ? '–' : v.toFixed(d).replace('.', ','));
+const hm = (t) => new Date(t).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+const DIRS = ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'];
+const dir = (deg) => (deg === null || deg === undefined ? '' : DIRS[Math.round(deg / 45) % 8]);
+const LABELS = {
+  textWeather: 'Počasí', textMaximumTemperature: 'Nejvyšší teploty', textMinimumTemperature: 'Nejnižší teploty',
+  textTemperature: 'Teploty', textWind: 'Vítr', textPrecipitation: 'Srážky', textPressure: 'Tlak',
+  textDispersionConditions: 'Rozptylové podmínky'
+};
+const REFRESH_MS = 15 * 60000;
+
+// ---------- Úložiště (místo chrome.storage) ----------
+const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+let settings = load('settings', { region: 'CR' });
+let cache = load('cache', null);
+let view = settings.station ? 'main' : 'settings';
+let tab = 'today';
+let busy = false;
+
+// ---------- Načtení dat ----------
+async function refresh() {
+  if (!settings.station || busy) return;
+  busy = true; if (view === 'main') render();
+  const old = cache && cache.station?.wsi === settings.station.wsi ? cache : {};
+  const [obs, fc] = await Promise.allSettled([
+    getObservation(settings.station.wsi),
+    getForecast(settings.region || 'CR')
+  ]);
+  cache = {
+    updated: Date.now(),
+    station: settings.station,
+    obs: obs.status === 'fulfilled' ? obs.value : old.obs ?? null,
+    obsError: obs.status === 'rejected' ? String(obs.reason?.message || obs.reason) : null,
+    forecast: fc.status === 'fulfilled' ? fc.value : (old.forecast?.region === (settings.region || 'CR') || old.forecast?.fallback ? old.forecast : null),
+    forecastError: fc.status === 'rejected' ? String(fc.reason?.message || fc.reason) : null
+  };
+  save('cache', cache);
+  busy = false; if (view === 'main') render();
+}
+
+function maybeRefresh() {
+  if (settings.station && (!cache?.updated || Date.now() - cache.updated > 10 * 60000 || cache.station?.wsi !== settings.station.wsi)) refresh();
+}
+
+// ---------- Hlavní obrazovka ----------
+function cell(k, v) { return `<div class="cell"><div class="k">${k}</div><div class="v">${v}</div></div>`; }
+
+function fcHtml(f) {
+  if (!f) return '<p class="muted">Předpověď zatím není k dispozici.</p>';
+  return `<h2>${esc(f.headline)}</h2><div>` + f.blocks.map((b) =>
+    b.name === 'textIntro'
+      ? `<p class="blk">${esc(b.text)}</p>`
+      : `<div class="blk"><b>${esc(LABELS[b.name] || b.headline || b.name)}</b>${esc(b.text)}</div>`
+  ).join('') + '</div>';
+}
+
+function renderMain() {
+  const ok = cache && cache.station?.wsi === settings.station.wsi;
+  const o = ok ? cache.obs : null;
+  const fc = ok ? cache.forecast : null;
+  const stale = o && Date.now() - o.time > 3 * 3600000;
+  const wind = o && o.F !== null && o.F !== undefined
+    ? `${num(o.F)} m/s ${dir(o.D)}${o.Fmax !== null ? ` <span class="muted">(nárazy ${num(o.Fmax)})</span>` : ''}` : '–';
+  const regionName = fc ? (fc.fallback ? 'Česká republika' : REGIONS[fc.region]) : '';
+
+  app.innerHTML = `
+    <header><h1>${esc(settings.station.name)}</h1>
+      <span class="muted ${stale ? 'warn' : ''}">${o ? 'měřeno ' + hm(o.time) : ''}</span></header>
+    ${o ? `
+      <div class="hero"><div class="now"><div class="info"><div class="temp">${num(o.T)}&thinsp;°C</div>
+        <div class="minmax muted">dnes&nbsp;min ${num(o.Tmin)}&nbsp;° · max ${num(o.Tmax)}&nbsp;°</div></div>
+        ${settings.figure !== false ? `<div class="figure">${figureSVG(figureState(o))}</div>` : ''}</div></div>
+      <div class="grid">
+        ${cell('Vítr', wind)}
+        ${cell('Vlhkost', o.H !== null ? num(o.H, 0) + ' %' : '–')}
+        ${cell('Srážky za hodinu', o.rain1h !== null ? num(o.rain1h) + ' mm' : '–')}
+        ${cell('Srážky dnes', o.rainToday !== null ? num(o.rainToday) + ' mm' : '–')}
+      </div>` : `<p class="empty ${busy ? 'muted' : 'warn'}">${busy ? 'Načítám…' : esc(cache?.obsError || 'Načítám…')}</p>`}
+    ${stale ? '<p class="warn" style="padding:0 16px">Poslední měření je starší než 3 hodiny.</p>' : ''}
+    <section class="fc">
+      <div class="tabs">
+        <button class="tab" data-t="today" aria-selected="${tab === 'today'}">Dnes</button>
+        <button class="tab" data-t="tomorrow" aria-selected="${tab === 'tomorrow'}">Zítra</button>
+        <span class="muted" style="margin-left:auto;align-self:center">${esc(regionName)}</span>
+      </div>
+      ${fc ? fcHtml(fc[tab]) : `<p class="${busy ? 'muted' : 'warn'}">${busy ? 'Načítám…' : esc(cache?.forecastError || 'Načítám…')}</p>`}
+      ${fc?.fallback ? '<p class="muted">Krajská předpověď nebyla k dispozici, zobrazuji celostátní.</p>' : ''}
+    </section>
+    <footer>
+      <span class="muted">Zdroj: ČHMÚ${cache?.updated ? ' · aktualizováno ' + hm(cache.updated) : ''}</span>
+      <span class="actions"><button class="btn" id="ref" title="Obnovit" ${busy ? 'disabled' : ''}>${busy ? '…' : '↻'}</button><button class="btn" id="opt" title="Nastavení">⚙</button></span>
+    </footer>`;
+
+  app.querySelectorAll('.tab').forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
+  document.getElementById('opt').onclick = () => { history.pushState({ v: 'settings' }, ''); view = 'settings'; render(); };
+  document.getElementById('ref').onclick = refresh;
+}
+
+// ---------- Nastavení ----------
+let stations = [];
+
+function renderSettings() {
+  const s = settings;
+  app.innerHTML = `<div class="settings">
+    <div class="top">${s.station ? '<button class="btn" id="back">←</button>' : ''}<h1>Nastavení</h1></div>
+    <h2>Meteostanice</h2>
+    <div class="current">${s.station ? `<b>${esc(s.station.name)}</b> <span class="muted">· ${Math.round(s.station.elev)} m n. m.</span>` : 'Žádná stanice není vybraná.'}</div>
+    <div class="row" style="margin-top:10px"><button class="btn primary wide" id="locate">Najít nejbližší stanici podle polohy</button></div>
+    <div class="row" style="margin-top:10px"><input type="search" id="q" placeholder="…nebo hledejte podle názvu"></div>
+    <div id="list"></div>
+    <div id="status" class="muted"></div>
+    <h2>Slovní předpověď</h2>
+    <select id="region">${Object.entries(REGIONS).map(([c, n]) => `<option value="${c}" ${c === (s.region || 'CR') ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <h2>Postavička</h2>
+    <label class="check"><input type="checkbox" id="figure" ${s.figure !== false ? 'checked' : ''}> Zobrazovat postavičku oblečenou podle počasí</label>
+    <h2>O aplikaci</h2>
+    <p class="muted">Pan Barometr 1.0.0 · Jan Kubita<br>
+      Zobrazuje otevřená data Českého hydrometeorologického ústavu (opendata.chmi.cz).
+      Jde o neoficiální aplikaci, kterou ČHMÚ nevydává ani nepodporuje. Data jsou poskytována bez záruky
+      podle <a href="https://www.chmi.cz/files/portal/docs/hydro/denni_data/Podminky_uziti.pdf">podmínek použití ČHMÚ</a>.<br>
+      <a href="https://jkubita.github.io/pan-barometr/">Zásady ochrany soukromí</a></p>
+  </div>`;
+
+  const $ = (id) => document.getElementById(id);
+  const status = (t, warn) => { $('status').textContent = t; $('status').className = warn ? 'warn' : 'muted'; };
+  const back = $('back'); if (back) back.onclick = () => history.back();
+
+  const set = (patch) => { settings = { ...settings, ...patch }; save('settings', settings); };
+  $('region').onchange = () => { set({ region: $('region').value }); if (cache) cache.updated = 0; };
+  $('figure').onchange = () => set({ figure: $('figure').checked });
+
+  async function ensureStations() {
+    if (stations.length) return stations;
+    status('Načítám seznam stanic ČHMÚ…');
+    stations = (await getStations()).sort((a, b) => a.name.localeCompare(b.name, 'cs'));
+    status(`Načteno ${stations.length} stanic.`);
+    return stations;
+  }
+
+  function renderList(items, withDist) {
+    $('list').innerHTML = '';
+    for (const st of items.slice(0, 60)) {
+      const b = document.createElement('button');
+      b.innerHTML = `<span>${esc(st.name)}</span><span class="muted">${withDist ? st.dist.toFixed(1).replace('.', ',') + ' km' : Math.round(st.elev) + ' m'}</span>`;
+      b.onclick = () => choose([st]);
+      $('list').append(b);
+    }
+  }
+
+  // Vybere první stanici ze seznamu, která skutečně měří teplotu
+  async function choose(candidates) {
+    for (const st of candidates) {
+      status(`Ověřuji stanici ${st.name}…`);
+      try {
+        await getObservation(st.wsi);
+        set({ station: { wsi: st.wsi, name: st.name, lat: st.lat, lon: st.lon, elev: st.elev } });
+        if (history.state?.v === 'settings') history.back(); else { view = 'main'; render(); }
+        refresh();
+        return;
+      } catch (e) {
+        if (candidates.length === 1) return status(`${st.name}: ${e.message}. Zkuste jinou stanici.`, true);
+      }
+    }
+    status('V okolí se nepodařilo najít stanici s měřením teploty.', true);
+  }
+
+  $('locate').onclick = async () => {
+    try {
+      await ensureStations();
+      status('Zjišťuji polohu…');
+      const pos = await new Promise((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 20000, maximumAge: 600000 }));
+      const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      const near = stations.map((st) => ({ ...st, dist: distanceKm(me, st) })).sort((a, b) => a.dist - b.dist);
+      renderList(near.slice(0, 15), true);
+      await choose(near.slice(0, 10));
+    } catch (e) {
+      status(e.code ? 'Polohu se nepodařilo zjistit – povolte přístup k poloze, nebo hledejte stanici podle názvu.' : e.message, true);
+    }
+  };
+
+  const norm = (x) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  $('q').oninput = async () => {
+    const q = norm($('q').value.trim());
+    if (q.length < 2) { $('list').innerHTML = ''; return; }
+    try { await ensureStations(); } catch (e) { return status(e.message, true); }
+    renderList(stations.filter((st) => norm(st.name).includes(q)), false);
+  };
+}
+
+let lastView = null;
+function render() {
+  const v = view === 'settings' || !settings.station ? 'settings' : 'main';
+  if (v === 'settings') renderSettings(); else renderMain();
+  if (v !== lastView) { window.scrollTo(0, 0); lastView = v; }
+}
+
+// Systémové tlačítko Zpět v Androidu vrací z nastavení na hlavní obrazovku
+window.addEventListener('popstate', () => { if (settings.station) { view = 'main'; render(); maybeRefresh(); } });
+
+// ---------- Start ----------
+render();
+maybeRefresh();
+setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, REFRESH_MS);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view === 'main') maybeRefresh(); });

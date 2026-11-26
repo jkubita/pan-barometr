@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pan Barometr</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { font-size: 15px; -webkit-tap-highlight-color: transparent; }
+  #app { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 8px) 0 calc(env(safe-area-inset-bottom) + 12px); }
+  header { padding: 12px 16px 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  .hero { margin: 6px 16px 14px; border-radius: 18px; overflow: hidden; background: linear-gradient(180deg, #e3f1ff 0%, #f4f9ff 100%); }
+  @media (prefers-color-scheme: dark) { .hero { background: linear-gradient(180deg, #1c2a3b 0%, #18202b 100%); } }
+  .now { padding: 16px 18px 10px; display: flex; flex-direction: column; }
+  .now .info { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+  .temp { font-size: 54px; font-weight: 300; line-height: 1; letter-spacing: -1px; white-space: nowrap; }
+  .minmax { padding-top: 8px; }
+  .figure { align-self: center; width: min(68vw, 250px); transform: translateX(7%); margin-top: 6px; line-height: 0; }
+  .figure svg { width: 100%; height: auto; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 14px; }
+  .cell { background: var(--card); border-radius: 10px; padding: 8px 11px; }
+  .cell .k { font-size: 12px; color: var(--muted); }
+  .cell .v { font-weight: 600; }
+  .fc { border-top: 1px solid var(--line); padding: 12px 16px 4px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tab { border: 1px solid var(--line); background: none; border-radius: 99px; padding: 5px 16px; }
+  .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .fc h2 { font-size: 15px; margin: 0 0 8px; }
+  .blk { margin: 0 0 10px; }
+  .blk b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  footer { border-top: 1px solid var(--line); padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; gap: 8px; }
+  footer .actions { display: flex; gap: 8px; }
+  footer .btn { padding: 8px 14px; font-size: 16px; }
+  .empty { padding: 24px 16px; }
+  /* nastavení */
+  .settings { padding: 8px 16px; }
+  .settings h2 { font-size: 16px; margin: 22px 0 8px; }
+  .settings .top { display: flex; align-items: center; gap: 10px; }
+  .settings .top h1 { font-size: 19px; margin: 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=search], select { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; width: 100%; }
+  #list { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; max-height: 45vh; overflow-y: auto; }
+  #list:empty { display: none; }
+  #list button { display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 11px 12px; }
+  #list button:last-child { border-bottom: 0; }
+  .current { background: var(--card); border-radius: 10px; padding: 12px; }
+  #status { min-height: 1.4em; margin-top: 8px; }
+  .btn.wide { width: 100%; padding: 10px; }
+  label.check { display: flex; gap: 10px; align-items: center; }
+  label.check input { width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

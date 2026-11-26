@@ -1,0 +1,10 @@
+{
+  "appId": "cz.jankubita.pocasi",
+  "appName": "Pan Barometr",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}
