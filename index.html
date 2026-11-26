@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pan Barometr – zásady ochrany soukromí</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1b2330; --muted: #5d6a7c; --bg: #fff; --line: #e3e8ef; --accent: #1e5ea8; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #8b98a8; --bg: #161b22; --line: #2b3440; --accent: #6aa8f0; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 60px; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+  .ico { width: 64px; height: 64px; border-radius: 14px; background: #d6ecff; display: flex; align-items: center; justify-content: center; flex: none; }
+  h1 { font-size: 26px; margin: 0; line-height: 1.2; }
+  h2 { font-size: 19px; margin: 32px 0 6px; }
+  .muted { color: var(--muted); }
+  a { color: var(--accent); }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
+  ul { padding-left: 22px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="ico" aria-hidden="true"><svg viewBox="14 4 72 120" width="40" height="66" role="img" aria-label="Teplo – tričko a kšiltovka"><g><g><rect x="34" y="83" width="15" height="35" fill="#4caf50" /><rect x="51" y="83" width="15" height="35" fill="#4caf50" /></g><g><rect x="20" y="48" width="11" height="32" fill="#f6c63b" /><rect x="20" y="48" width="11" height="11" fill="#e2453c" /></g><g><rect x="69" y="48" width="11" height="32" fill="#f6c63b" /><rect x="69" y="48" width="11" height="11" fill="#e2453c" /></g><rect x="32" y="48" width="36" height="35" fill="#e2453c" /><rect x="38" y="22" width="24" height="24" fill="#f6c63b" /><g><rect x="44" y="31" width="3" height="4" fill="#1b1b1b" /><rect x="53" y="31" width="3" height="4" fill="#1b1b1b" /></g><path d="M45 40 Q50 44 55 40" stroke="#1b1b1b" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M37 24 V19 Q37 13 50 13 Q63 13 63 19 V24 Z" fill="#2f7fd6"/><rect x="58" y="21" width="15" height="4" fill="#2f7fd6" rx="2"/></g></svg></div>
+    <div>
+      <h1>Pan Barometr</h1>
+      <div class="muted">Zásady ochrany soukromí · platné od 26. 11. 2026</div>
+    </div>
+  </header>
+
+  <p>Pan Barometr je aplikace pro Android, která ukazuje aktuální počasí z vybrané meteorologické stanice
+    a slovní předpověď. Aplikaci vytvořil Jan Kubita jako soukromá osoba. Je neoficiální –
+    Český hydrometeorologický ústav (ČHMÚ) ji nevydává ani nepodporuje, aplikace jen zobrazuje jeho otevřená data.</p>
+
+  <h2>Shrnutí</h2>
+  <ul>
+    <li>Aplikace <strong>nesbírá, neukládá na žádný server ani nikomu nepředává</strong> osobní údaje.</li>
+    <li>Nemá uživatelské účty, reklamy ani analytické či sledovací nástroje.</li>
+    <li>Poloha se používá jen v telefonu k nalezení nejbližší stanice a nikam se neodesílá.</li>
+  </ul>
+
+  <h2>Poloha</h2>
+  <p>Když v nastavení zvolíte „Najít nejbližší stanici podle polohy“, aplikace požádá o přístup k poloze.
+    Souřadnice použije jednorázově přímo v telefonu ke spočítání vzdálenosti k meteostanicím
+    a pak je zahodí. Neukládá je a nikam je neposílá. Uloží se jen vybraná stanice.
+    Přístup k poloze můžete odmítnout a stanici vyhledat podle názvu.</p>
+
+  <h2>Data uložená v telefonu</h2>
+  <p>V úložišti aplikace v telefonu se ukládá vybraná stanice, zvolený kraj pro předpověď, nastavení postavičky
+    a naposledy stažená data o počasí. Nic z toho neopouští zařízení. Smažete je odinstalováním aplikace
+    nebo v nastavení Androidu (Aplikace → Pan Barometr → Úložiště → Vymazat data).</p>
+
+  <h2>Komunikace se servery ČHMÚ</h2>
+  <p>Aplikace stahuje data přímo ze serveru otevřených dat ČHMÚ (opendata.chmi.cz). Požadavek obsahuje jen
+    označení stanice nebo souboru s předpovědí. Server ČHMÚ přitom jako každý webový server vidí IP adresu
+    zařízení; nakládání s ní se řídí pravidly ČHMÚ. Jiné servery aplikace nekontaktuje.</p>
+
+  <h2>Děti</h2>
+  <p>Aplikace žádné osobní údaje nesbírá, tedy ani údaje dětí.</p>
+
+  <h2>Změny a kontakt</h2>
+  <p>Případné změny těchto zásad budou zveřejněny na této stránce. Dotazy můžete poslat přes
+    <a href="https://github.com/jkubita/pan-barometr/issues">stránku projektu na GitHubu</a>
+    nebo na kontaktní e-mail uvedený u aplikace v Google Play.</p>
+
+  <h2>Zdroj dat</h2>
+  <p>Data o počasí: Český hydrometeorologický ústav, poskytovaná podle
+    <a href="https://www.chmi.cz/files/portal/docs/hydro/denni_data/Podminky_uziti.pdf">podmínek použití volně dostupných údajů ČHMÚ</a>.
+    Data jsou poskytována bez záruky.</p>
+
+  <hr>
+
+  <h2 lang="en">Privacy policy (English summary)</h2>
+  <p lang="en">Pan Barometr is an unofficial Android app by Jan Kubita that displays open weather data from the
+    Czech Hydrometeorological Institute (ČHMÚ). The app does not collect, store on any server, or share any personal data.
+    It has no accounts, ads, analytics or tracking. If you choose to find the nearest station by location, your location
+    is used once on the device only and is never stored or transmitted. Settings and the last downloaded weather data are kept
+    only in the app's local storage. The app connects only to opendata.chmi.cz, sending a station or forecast file identifier.
+    Contact: <a href="https://github.com/jkubita/pan-barometr/issues">GitHub project page</a>.</p>
+</main>
+</body>
+</html>
