@@ -11,7 +11,7 @@ stránka se zásadami ochrany soukromí ve složce `web/`.
 | Identifikátor (applicationId) | `cz.jankubita.panbarometr` – po prvním nahrání do Google Play už nejde změnit |
 | Verze | versionName 1.0.0, versionCode 1 (při každé další verzi zvýšit versionCode v `android/app/build.gradle`) |
 | Cílové API | 36 (Android 16) – splňuje požadavek Google Play platný od 31. 8. 2026 |
-| Oprávnění | internet, přibližná a přesná poloha (jen pro hledání nejbližší stanice) |
+| Oprávnění | internet, přibližná poloha (jen pro hledání nejbližší stanice) |
 | Zásady soukromí | https://jkubita.github.io/pan-barometr/ |
 
 Pozor: testovací verze v telefonu měla identifikátor `cz.jankubita.pocasi`. Nová verze se nainstaluje

@@ -49,3 +49,14 @@ Android projekt má vlastní kopii složky `www`. Po každé úpravě je potřeb
   a každých 15 minut, dokud je aplikace otevřená. Na pozadí aplikace nic nestahuje.
 - Systémové tlačítko Zpět vrací z nastavení na hlavní obrazovku.
 - Složka projektu by neměla mít v cestě diakritiku – nástroje pro Android s ní mívají potíže.
+
+## Hlášky (od verze 2.0)
+
+- Hlášky Pana Barometra jsou v tabulce `hlasky/hlasky.xlsx` (dá se upravovat v Tabulkách Google).
+- Aplikace je čte ze souboru `www/hlasky.json`. Ten vznikne z tabulky příkazem (ve složce `Pocasi-android`):
+
+      python3 tools/hlasky-z-tabulky.py
+
+  Skript zároveň upozorní na neznámé hodnoty v tabulce a na teploty, pro které chybí obecná hláška.
+- Výběr hlášek je v `www/hlasky.js`, automatické testy v `test/` (spuštění: `node --test test/hlasky.test.mjs`).
+- Pak jako obvykle `npx cap copy android` a nový build.

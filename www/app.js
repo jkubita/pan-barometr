@@ -1,18 +1,14 @@
 // Pan Barometr – aplikace pro Android (Capacitor). Převzato z rozšíření Pocasi-postavicka.
 import { REGIONS, getStations, getObservation, getForecast, distanceKm } from './chmi.js';
 import { figureState, figureSVG } from './figure.js';
+import { chooseQuote, windLevel, precipKind } from './hlasky.js';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = (v, d = 1) => (v === null || v === undefined ? '–' : v.toFixed(d).replace('.', ','));
 const hm = (t) => new Date(t).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
-const DIRS = ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'];
-const dir = (deg) => (deg === null || deg === undefined ? '' : DIRS[Math.round(deg / 45) % 8]);
-const LABELS = {
-  textWeather: 'Počasí', textMaximumTemperature: 'Nejvyšší teploty', textMinimumTemperature: 'Nejnižší teploty',
-  textTemperature: 'Teploty', textWind: 'Vítr', textPrecipitation: 'Srážky', textPressure: 'Tlak',
-  textDispersionConditions: 'Rozptylové podmínky'
-};
+const deg = (v) => (v === null || v === undefined ? '–' : String(Math.round(v)).replace('-', '−'));
+const VERSION = '2.0.0';
 const REFRESH_MS = 15 * 60000;
 
 // ---------- Úložiště (místo chrome.storage) ----------
@@ -21,7 +17,23 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 let settings = load('settings', { region: 'CR' });
 let cache = load('cache', null);
 let view = settings.station ? 'main' : 'settings';
-let tab = 'today';
+
+// Hlášky jsou přibalené v aplikaci (www/hlasky.json, vzniká z tabulky hlasky/hlasky.xlsx)
+let HLASKY = [];
+const hlStore = { get: () => load('hlaska', null), set: (v) => save('hlaska', v) };
+fetch('hlasky.json').then((r) => r.json()).then((d) => { HLASKY = d; if (view === 'main') render(); }).catch(() => {});
+
+// Kraj pro předpověď: odhad podle polohy stanice (střed Prahy, jinak nejbližší těžiště kraje)
+const REGION_CENTERS = {
+  RPSC: [49.95, 14.55], RPCB: [49.05, 14.45], RPPL: [49.55, 13.25], RPKV: [50.2, 12.75], RPUL: [50.5, 13.9],
+  RPLB: [50.75, 15.0], RPHK: [50.35, 15.9], RPPU: [49.9, 16.1], RPVY: [49.4, 15.6], RPJM: [49.0, 16.6],
+  RPOL: [49.75, 17.15], RPZL: [49.15, 17.75], RPMS: [49.8, 18.2]
+};
+function regionFor(st) {
+  if (distanceKm(st, { lat: 50.08, lon: 14.44 }) < 14) return 'RPPH';
+  return Object.entries(REGION_CENTERS)
+    .map(([c, [lat, lon]]) => [c, distanceKm(st, { lat, lon })]).sort((a, b) => a[1] - b[1])[0][0];
+}
 let busy = false;
 
 // ---------- Načtení dat ----------
@@ -50,15 +62,29 @@ function maybeRefresh() {
 }
 
 // ---------- Hlavní obrazovka ----------
-function cell(k, v) { return `<div class="cell"><div class="k">${k}</div><div class="v">${v}</div></div>`; }
+const WIND_WORDS = { klid: ['Skoro nefouká', '🍃'], 'mírný': ['Mírný vítr', '🍃'], 'silný': ['Silný vítr', '💨'], 'vichřice': ['Vichřice!', '💨'] };
+const RAIN_WORDS = { 'žádné': ['Neprší', '🌂'], 'déšť': ['Prší', '☔'], 'sníh': ['Sněží', '❄️'] };
 
-function fcHtml(f) {
-  if (!f) return '<p class="muted">Předpověď zatím není k dispozici.</p>';
-  return `<h2>${esc(f.headline)}</h2><div>` + f.blocks.map((b) =>
-    b.name === 'textIntro'
-      ? `<p class="blk">${esc(b.text)}</p>`
-      : `<div class="blk"><b>${esc(LABELS[b.name] || b.headline || b.name)}</b>${esc(b.text)}</div>`
-  ).join('') + '</div>';
+function tile(k, main, sub = '', big = false) {
+  return `<div class="tile"><div class="k">${k}</div><div class="${big ? 'big' : 'v'}">${main}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+}
+
+// Jedna krátká věta o zítřku ze slovní předpovědi ČHMÚ
+function firstSentence(t) {
+  const m = String(t || '').trim().match(/^.*?[.!?](?=\s|$)/);
+  return (m ? m[0] : String(t || '').trim());
+}
+function tomorrowSentence(f) {
+  if (!f) return '';
+  const by = (n) => f.blocks.find((b) => b.name === n)?.text;
+  let s = firstSentence(by('textWeather') || by('textIntro') || f.headline);
+  const max = firstSentence(by('textMaximumTemperature')).replace(/\.$/, '');
+  if (max) s += ` Odpoledne ${max.replace(/^(nejvyšší )?(denní )?teploty?\s*/i, '')}.`;
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function quoteFor(o, force) {
+  return HLASKY.length ? chooseQuote(HLASKY, o, hlStore, { force }) : '';
 }
 
 function renderMain() {
@@ -66,39 +92,50 @@ function renderMain() {
   const o = ok ? cache.obs : null;
   const fc = ok ? cache.forecast : null;
   const stale = o && Date.now() - o.time > 3 * 3600000;
-  const wind = o && o.F !== null && o.F !== undefined
-    ? `${num(o.F)} m/s ${dir(o.D)}${o.Fmax !== null ? ` <span class="muted">(nárazy ${num(o.Fmax)})</span>` : ''}` : '–';
   const regionName = fc ? (fc.fallback ? 'Česká republika' : REGIONS[fc.region]) : '';
+
+  let body;
+  if (o) {
+    const wl = windLevel(o.F, o.Fmax), pk = precipKind(o);
+    const [ww, wi] = WIND_WORDS[wl] || ['–', '🍃'];
+    const [rw, ri] = RAIN_WORDS[pk] || ['–', '🌂'];
+    const windSub = o.F != null ? `${num(o.F)} m/s${o.Fmax != null ? ` · nárazy ${num(o.Fmax)}` : ''}` : '';
+    const rainSub = o.rainToday != null ? (o.rainToday > 0 ? `dnes ${num(o.rainToday)} mm` : 'dnes zatím sucho') : '';
+    const tmr = fc ? tomorrowSentence(fc.tomorrow) : '';
+    body = `
+      <div class="hero">
+        <div class="bubble" id="bubble">${esc(quoteFor(o)) || '…'}</div>
+        <div class="figure" id="fig" role="button" aria-label="Pan Barometr – klepni pro další hlášku">${figureSVG(figureState(o))}</div>
+      </div>
+      <div class="tiles">
+        ${tile('🌡️ Teď', `${deg(o.T)}&thinsp;°C`, '', true)}
+        ${tile('↕️ Dnes', `${deg(o.Tmin)}° až ${deg(o.Tmax)}°`, 'nejméně a nejvíc')}
+        ${tile(`${wi} Vítr`, ww, windSub)}
+        ${tile(`${ri} Srážky`, rw, rainSub)}
+      </div>
+      <div class="tomorrow"><div class="k"><span>🗓️ Zítra</span><span>${esc(regionName)}</span></div>
+        <p>${tmr ? esc(tmr) : `<span class="${busy ? 'muted' : 'warn'}">${busy ? 'Načítám…' : esc(cache?.forecastError || 'Předpověď zatím není k dispozici.')}</span>`}</p></div>`;
+  } else {
+    body = `<p class="empty ${busy ? 'muted' : 'warn'}">${busy ? 'Načítám…' : esc(cache?.obsError || 'Načítám…')}</p>`;
+  }
 
   app.innerHTML = `
     <header><h1>${esc(settings.station.name)}</h1>
       <span class="muted ${stale ? 'warn' : ''}">${o ? 'měřeno ' + hm(o.time) : ''}</span></header>
-    ${o ? `
-      <div class="hero"><div class="now"><div class="info"><div class="temp">${num(o.T)}&thinsp;°C</div>
-        <div class="minmax muted">dnes&nbsp;min ${num(o.Tmin)}&nbsp;° · max ${num(o.Tmax)}&nbsp;°</div></div>
-        ${settings.figure !== false ? `<div class="figure">${figureSVG(figureState(o))}</div>` : ''}</div></div>
-      <div class="grid">
-        ${cell('Vítr', wind)}
-        ${cell('Vlhkost', o.H !== null ? num(o.H, 0) + ' %' : '–')}
-        ${cell('Srážky za hodinu', o.rain1h !== null ? num(o.rain1h) + ' mm' : '–')}
-        ${cell('Srážky dnes', o.rainToday !== null ? num(o.rainToday) + ' mm' : '–')}
-      </div>` : `<p class="empty ${busy ? 'muted' : 'warn'}">${busy ? 'Načítám…' : esc(cache?.obsError || 'Načítám…')}</p>`}
+    ${body}
     ${stale ? '<p class="warn" style="padding:0 16px">Poslední měření je starší než 3 hodiny.</p>' : ''}
-    <section class="fc">
-      <div class="tabs">
-        <button class="tab" data-t="today" aria-selected="${tab === 'today'}">Dnes</button>
-        <button class="tab" data-t="tomorrow" aria-selected="${tab === 'tomorrow'}">Zítra</button>
-        <span class="muted" style="margin-left:auto;align-self:center">${esc(regionName)}</span>
-      </div>
-      ${fc ? fcHtml(fc[tab]) : `<p class="${busy ? 'muted' : 'warn'}">${busy ? 'Načítám…' : esc(cache?.forecastError || 'Načítám…')}</p>`}
-      ${fc?.fallback ? '<p class="muted">Krajská předpověď nebyla k dispozici, zobrazuji celostátní.</p>' : ''}
-    </section>
     <footer>
       <span class="muted">Zdroj: ČHMÚ${cache?.updated ? ' · aktualizováno ' + hm(cache.updated) : ''}</span>
       <span class="actions"><button class="btn" id="ref" title="Obnovit" ${busy ? 'disabled' : ''}>${busy ? '…' : '↻'}</button><button class="btn" id="opt" title="Nastavení">⚙</button></span>
     </footer>`;
 
-  app.querySelectorAll('.tab').forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
+  const fig = document.getElementById('fig');
+  if (fig) fig.onclick = () => {
+    const bub = document.getElementById('bubble');
+    bub.textContent = quoteFor(o, true) || bub.textContent;
+    for (const el of [fig, bub]) { el.classList.remove('jump', 'pop'); void el.offsetWidth; }
+    fig.classList.add('jump'); bub.classList.add('pop');
+  };
   document.getElementById('opt').onclick = () => { history.pushState({ v: 'settings' }, ''); view = 'settings'; render(); };
   document.getElementById('ref').onclick = refresh;
 }
@@ -112,16 +149,15 @@ function renderSettings() {
     <div class="top">${s.station ? '<button class="btn" id="back">←</button>' : ''}<h1>Nastavení</h1></div>
     <h2>Meteostanice</h2>
     <div class="current">${s.station ? `<b>${esc(s.station.name)}</b> <span class="muted">· ${Math.round(s.station.elev)} m n. m.</span>` : 'Žádná stanice není vybraná.'}</div>
-    <div class="row" style="margin-top:10px"><button class="btn primary wide" id="locate">Najít nejbližší stanici podle polohy</button></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary wide" id="locate">Najít nejbližší stanici podle přibližné polohy</button></div>
     <div class="row" style="margin-top:10px"><input type="search" id="q" placeholder="…nebo hledejte podle názvu"></div>
     <div id="list"></div>
     <div id="status" class="muted"></div>
-    <h2>Slovní předpověď</h2>
+    <h2>Předpověď na zítřek pro kraj</h2>
     <select id="region">${Object.entries(REGIONS).map(([c, n]) => `<option value="${c}" ${c === (s.region || 'CR') ? 'selected' : ''}>${n}</option>`).join('')}</select>
-    <h2>Postavička</h2>
-    <label class="check"><input type="checkbox" id="figure" ${s.figure !== false ? 'checked' : ''}> Zobrazovat postavičku oblečenou podle počasí</label>
     <h2>O aplikaci</h2>
-    <p class="muted">Pan Barometr 1.0.0 · Jan Kubita<br>
+    <p class="muted">Pan Barometr ${VERSION} · Jan Kubita<br>
+      Aplikace nesbírá žádné údaje. Přibližnou polohu použije jen jednou k nalezení nejbližší stanice a nikam ji neposílá.<br>
       Zobrazuje otevřená data Českého hydrometeorologického ústavu (opendata.chmi.cz).
       Jde o neoficiální aplikaci, kterou ČHMÚ nevydává ani nepodporuje. Data jsou poskytována bez záruky
       podle <a href="https://www.chmi.cz/files/portal/docs/hydro/denni_data/Podminky_uziti.pdf">podmínek použití ČHMÚ</a>.<br>
@@ -134,7 +170,6 @@ function renderSettings() {
 
   const set = (patch) => { settings = { ...settings, ...patch }; save('settings', settings); };
   $('region').onchange = () => { set({ region: $('region').value }); if (cache) cache.updated = 0; };
-  $('figure').onchange = () => set({ figure: $('figure').checked });
 
   async function ensureStations() {
     if (stations.length) return stations;
@@ -160,7 +195,7 @@ function renderSettings() {
       status(`Ověřuji stanici ${st.name}…`);
       try {
         await getObservation(st.wsi);
-        set({ station: { wsi: st.wsi, name: st.name, lat: st.lat, lon: st.lon, elev: st.elev } });
+        set({ station: { wsi: st.wsi, name: st.name, lat: st.lat, lon: st.lon, elev: st.elev }, region: regionFor(st) });
         if (history.state?.v === 'settings') history.back(); else { view = 'main'; render(); }
         refresh();
         return;
@@ -176,7 +211,7 @@ function renderSettings() {
       await ensureStations();
       status('Zjišťuji polohu…');
       const pos = await new Promise((res, rej) =>
-        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 20000, maximumAge: 600000 }));
+        navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: false, timeout: 20000, maximumAge: 600000 }));
       const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
       const near = stations.map((st) => ({ ...st, dist: distanceKm(me, st) })).sort((a, b) => a.dist - b.dist);
       renderList(near.slice(0, 15), true);
