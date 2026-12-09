@@ -39,22 +39,42 @@ function table(json) {
 }
 
 // ---------- Stanice ----------
+// Seznam stanic (meta1): nejdřív aktuální složka, pak archiv „recent“, nakonec kopie přibalená v aplikaci.
+const OBS_META_RECENT = BASE + 'climate/recent/metadata/';
+
+function parseStations(json) {
+  const { cols, rows } = table(json);
+  const ix = (n) => cols.indexOf(n);
+  return rows.map((r) => ({
+    wsi: r[ix('WSI')],
+    name: r[ix('FULL_NAME')],
+    lon: Number(r[ix('GEOGR1')]),
+    lat: Number(r[ix('GEOGR2')]),
+    elev: Number(r[ix('ELEVATION')])
+  })).filter((s) => s.wsi && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+}
+
+async function bundledStations() {
+  const r = await fetch('stanice.json');
+  if (!r.ok) throw new Error('Seznam stanic není k dispozici');
+  const j = await r.json();
+  return j.stanice.map(([wsi, name, lat, lon, elev]) => ({ wsi, name, lat, lon, elev }));
+}
+
+let stationsMemo = null;
 export async function getStations() {
+  if (stationsMemo) return stationsMemo;
   const now = Date.now();
-  for (let i = 0; i < 4; i++) {
+  const tries = [];
+  for (let i = 0; i < 3; i++) tries.push(`${OBS_META}meta1-${ymd(new Date(now - i * DAY))}.json`);
+  for (let i = 1; i < 10; i++) tries.push(`${OBS_META_RECENT}meta1-${ymd(new Date(now - i * DAY))}.json`);
+  for (const url of tries) {
     try {
-      const json = await getJSON(`${OBS_META}meta1-${ymd(new Date(now - i * DAY))}.json`);
-      const { cols, rows } = table(json);
-      const ix = (n) => cols.indexOf(n);
-      return rows.map((r) => ({
-        wsi: r[ix('WSI')],
-        name: r[ix('FULL_NAME')],
-        lon: Number(r[ix('GEOGR1')]),
-        lat: Number(r[ix('GEOGR2')]),
-        elev: Number(r[ix('ELEVATION')])
-      })).filter((s) => s.wsi && Number.isFinite(s.lat) && Number.isFinite(s.lon));
-    } catch (e) { if (i === 3) throw e; }
+      const list = parseStations(await getJSON(url));
+      if (list.length) return (stationsMemo = list);
+    } catch (e) { /* zkus další */ }
   }
+  return (stationsMemo = await bundledStations());
 }
 
 export function distanceKm(a, b) {
@@ -96,6 +116,8 @@ export async function getObservation(wsi) {
   const rainToday = rows.filter((r) => r.el === 'SRA10M' && r.t >= midnight.getTime())
     .reduce((s, r) => s + r.v, 0);
   const v = (el) => latest[el]?.v ?? null;
+  // Sluneční svit za poslední hodinu v sekundách (0–3600); jen stanice, které ho měří
+  const sunRows = rows.filter((r) => r.el === 'SSV10M' && r.t > lastT - 3600000 && r.t <= lastT);
 
   return {
     time: lastT,
@@ -107,6 +129,7 @@ export async function getObservation(wsi) {
     P: v('P'),
     rain1h: latest.SRA10M ? rain1h : null,
     rainToday: latest.SRA10M ? rainToday : null,
+    sun1h: sunRows.length >= 3 ? sunRows.reduce((a, r) => a + r.v, 0) * 6 / sunRows.length : null,
     Tmin: tToday.length ? Math.min(...tToday) : null,
     Tmax: tToday.length ? Math.max(...tToday) : null
   };

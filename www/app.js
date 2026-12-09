@@ -2,13 +2,16 @@
 import { REGIONS, getStations, getObservation, getForecast, distanceKm } from './chmi.js';
 import { figureState, figureSVG } from './figure.js';
 import { chooseQuote, windLevel, precipKind } from './hlasky.js';
+import { skyState, skySVG, SKY_CSS, isDarkSky } from './sky.js';
+
+document.head.insertAdjacentHTML('beforeend', `<style>${SKY_CSS}</style>`);
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = (v, d = 1) => (v === null || v === undefined ? '–' : v.toFixed(d).replace('.', ','));
 const hm = (t) => new Date(t).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
 const deg = (v) => (v === null || v === undefined ? '–' : String(Math.round(v)).replace('-', '−'));
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const REFRESH_MS = 15 * 60000;
 
 // ---------- Úložiště (místo chrome.storage) ----------
@@ -37,19 +40,56 @@ function regionFor(st) {
 let busy = false;
 
 // ---------- Načtení dat ----------
+// Měření z vybrané stanice; když déle nehlásí, vezme nejbližší stanici s čerstvými daty (do 40 km)
+const FRESH_MS = 2 * 3600 * 1000;
+async function observe(st) {
+  let stale = null, err = null;
+  try {
+    const o = await getObservation(st.wsi);
+    if (Date.now() - o.time < FRESH_MS) return { o, st };
+    stale = { o, st };
+  } catch (e) { err = e; }
+  try {
+    if (Number.isFinite(st.lat)) {
+      const near = (await getStations())
+        .filter((s) => s.wsi !== st.wsi)
+        .map((s) => ({ ...s, d: distanceKm(st, s) }))
+        .filter((s) => s.d <= 40)
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 12);
+      for (let i = 0; i < near.length; i += 4) {
+        const batch = near.slice(i, i + 4);
+        const res = await Promise.allSettled(batch.map((s) => getObservation(s.wsi)));
+        for (let k = 0; k < batch.length; k++) {
+          const r = res[k];
+          if (r.status === 'fulfilled' && Date.now() - r.value.time < FRESH_MS) {
+            const b = batch[k];
+            return { o: r.value, st: { wsi: b.wsi, name: b.name, lat: b.lat, lon: b.lon, elev: b.elev }, substitute: Math.round(b.d) };
+          }
+        }
+      }
+    }
+  } catch (e) { /* bez náhrady */ }
+  if (stale) return stale;
+  throw err || new Error('Stanice nemá dostupná data');
+}
+
 async function refresh() {
   if (!settings.station || busy) return;
   busy = true; if (view === 'main') render();
   const old = cache && cache.station?.wsi === settings.station.wsi ? cache : {};
   const [obs, fc] = await Promise.allSettled([
-    getObservation(settings.station.wsi),
+    observe(settings.station),
     getForecast(settings.region || 'CR')
   ]);
+  const ok = obs.status === 'fulfilled';
   cache = {
     updated: Date.now(),
     station: settings.station,
-    obs: obs.status === 'fulfilled' ? obs.value : old.obs ?? null,
-    obsError: obs.status === 'rejected' ? String(obs.reason?.message || obs.reason) : null,
+    obs: ok ? obs.value.o : old.obs ?? null,
+    obsStation: ok ? obs.value.st : old.obsStation ?? settings.station,
+    substitute: ok ? obs.value.substitute ?? null : old.substitute ?? null,
+    obsError: ok ? null : String(obs.reason?.message || obs.reason),
     forecast: fc.status === 'fulfilled' ? fc.value : (old.forecast?.region === (settings.region || 'CR') || old.forecast?.fallback ? old.forecast : null),
     forecastError: fc.status === 'rejected' ? String(fc.reason?.message || fc.reason) : null
   };
@@ -102,8 +142,11 @@ function renderMain() {
     const windSub = o.F != null ? `${num(o.F)} m/s${o.Fmax != null ? ` · nárazy ${num(o.Fmax)}` : ''}` : '';
     const rainSub = o.rainToday != null ? (o.rainToday > 0 ? `dnes ${num(o.rainToday)} mm` : 'dnes zatím sucho') : '';
     const tmr = fc ? tomorrowSentence(fc.tomorrow) : '';
-    body = `
-      <div class="hero">
+    const sky = skyState(o, cache.obsStation || settings.station);
+    const sub = cache.substitute != null && cache.obsStation
+      ? `<p class="subst">${esc(settings.station.name)} teď nehlásí, ukazuji nejbližší stanici ${esc(cache.obsStation.name)} (${cache.substitute} km).</p>` : '';
+    body = `${sub}
+      <div class="hero sky-${sky.key} ${isDarkSky(sky.key) ? 'dark-sky' : 'light-sky'}">${skySVG(sky)}
         <div class="bubble" id="bubble">${esc(quoteFor(o)) || '…'}</div>
         <div class="figure" id="fig" role="button" aria-label="Pan Barometr – klepni pro další hlášku">${figureSVG(figureState(o))}</div>
       </div>

@@ -60,3 +60,18 @@ Android projekt má vlastní kopii složky `www`. Po každé úpravě je potřeb
   Skript zároveň upozorní na neznámé hodnoty v tabulce a na teploty, pro které chybí obecná hláška.
 - Výběr hlášek je v `www/hlasky.js`, automatické testy v `test/` (spuštění: `node --test test/hlasky.test.mjs`).
 - Pak jako obvykle `npx cap copy android` a nový build.
+
+## Seznam stanic (od verze 2.1)
+
+- Aplikace bere seznam stanic ČHMÚ nejdřív ze serveru (`climate/now/metadata`, pak `climate/recent/metadata`).
+  Když nejde ani jedno, použije kopii přibalenou v `www/stanice.json`.
+- Kopii aktualizuje akce GitHub Actions „Seznam stanic ČHMÚ“ v repozitáři jkubita/pan-barometr
+  (záložka Actions → Run workflow). Po jejím doběhnutí stáhni `www/stanice.json` do projektu.
+- Když vybraná stanice déle než 2 hodiny nic nepošle, aplikace sama vezme nejbližší stanici s čerstvými daty (do 40 km)
+  a nahoře o tom napíše.
+
+## Obloha (od verze 2.1)
+
+- Pozadí za postavičkou se mění podle počasí (`www/sky.js`): jasno, polojasno, zataženo, déšť, sníh, soumrak, noc.
+- Oblačnost se odhaduje ze slunečního svitu za poslední hodinu (prvek SSV10M), den a noc z výšky slunce
+  spočítané v telefonu ze souřadnic stanice.
